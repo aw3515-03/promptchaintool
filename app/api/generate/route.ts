@@ -12,10 +12,9 @@ type StepRow = {
   llm_models: { model_identifier: string } | null;
 };
 
-const DEFAULT_MODEL = "gemini-3.8-flash";
+const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${process.env.GEMINI_API_KEY}`;
 
 async function callGemini(opts: {
-  model: string;
   system?: string | null;
   text: string;
   image?: { mime: string; data: string };
@@ -29,18 +28,15 @@ async function callGemini(opts: {
   for (let attempt = 0; attempt < 3; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30000);
-    console.log("Gemini request start", { model: opts.model, attempt: attempt + 1, textLength: opts.text.length });
+    console.log("Gemini request start", { model: "gemini-3.5-flash-lite", attempt: attempt + 1, textLength: opts.text.length });
 
     try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${opts.model}:generateContent`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
-          body: JSON.stringify(body),
-          signal: controller.signal,
-        }
-      );
+      const res = await fetch(GEMINI_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
       const data = await res.json();
       console.log("Gemini response payload", { status: res.status, data });
 
@@ -60,7 +56,7 @@ async function callGemini(opts: {
       }
       throw new Error(data?.error?.message ?? `Gemini request failed (${res.status}).`);
     } catch (err) {
-      console.error("Gemini request error", { model: opts.model, attempt: attempt + 1, err });
+      console.error("Gemini request error", { model: "gemini-3.5-flash-lite", attempt: attempt + 1, err });
       if (err instanceof Error && err.name === "AbortError") {
         if (attempt < 2) {
           await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
@@ -107,8 +103,12 @@ export async function POST(request: Request) {
   // 1. Get the image URL (upload or link)
   let imageUrl: string;
   if (file && file.size > 0) {
-    const path = `${user.id}/${Date.now()}-${file.name}`;
-    const { error } = await supabase.storage.from("images").upload(path, file);
+    const extMatch = file.name.toLowerCase().match(/\.([a-z0-9]+)$/);
+    const extension = extMatch?.[1] || (file.type.split("/")[1]?.replace(/[^a-z0-9]/g, "") ?? "jpg");
+    const path = `${user.id}/${Date.now()}-${crypto.randomUUID()}.${extension}`;
+    const { error } = await supabase.storage
+      .from("images")
+      .upload(path, file, { contentType: file.type || "image/jpeg", upsert: false });
     if (error) return NextResponse.json({ error: `Upload failed: ${error.message}` }, { status: 500 });
     imageUrl = supabase.storage.from("images").getPublicUrl(path).data.publicUrl;
   } else if (linkUrl) {
@@ -162,7 +162,6 @@ export async function POST(request: Request) {
     const started = Date.now();
     try {
       const text = await callGemini({
-        model: step.llm_models?.model_identifier ?? DEFAULT_MODEL,
         system: step.system_prompt,
         text: userPrompt || "Continue.",
         image: i === 0 ? image : undefined,

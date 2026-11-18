@@ -43,12 +43,7 @@ export default async function ChainPage({ params }: { params: Promise<{ id: stri
 
   const modelSelect = (name: string, value: number | null) => (
     <select name={name} defaultValue={value ?? ""} className={input}>
-      <option value="">Default (gemini-3.8-flash)</option>
-      {models?.map((m) => (
-        <option key={m.id} value={m.id}>
-          {m.name} ({m.model_identifier})
-        </option>
-      ))}
+      <option value="">gemini-3.5-flash-lite</option>
     </select>
   );
 
