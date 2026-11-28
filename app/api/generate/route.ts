@@ -12,9 +12,8 @@ type StepRow = {
   llm_models: { model_identifier: string } | null;
 };
 
-const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${process.env.GEMINI_API_KEY}`;
-
 async function callGemini(opts: {
+  model: string;
   system?: string | null;
   text: string;
   image?: { mime: string; data: string };
@@ -25,13 +24,15 @@ async function callGemini(opts: {
   const body: Record<string, unknown> = { contents: [{ role: "user", parts }] };
   if (opts.system) body.systemInstruction = { parts: [{ text: opts.system }] };
 
+  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(opts.model)}:generateContent?key=${process.env.GEMINI_API_KEY}`;
+
   for (let attempt = 0; attempt < 3; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30000);
-    console.log("Gemini request start", { model: "gemini-3.5-flash-lite", attempt: attempt + 1, textLength: opts.text.length });
+    console.log("Gemini request start", { model: opts.model, attempt: attempt + 1, textLength: opts.text.length });
 
     try {
-      const res = await fetch(GEMINI_URL, {
+      const res = await fetch(geminiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -56,7 +57,7 @@ async function callGemini(opts: {
       }
       throw new Error(data?.error?.message ?? `Gemini request failed (${res.status}).`);
     } catch (err) {
-      console.error("Gemini request error", { model: "gemini-3.5-flash-lite", attempt: attempt + 1, err });
+      console.error("Gemini request error", { model: opts.model, attempt: attempt + 1, err });
       if (err instanceof Error && err.name === "AbortError") {
         if (attempt < 2) {
           await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
@@ -161,7 +162,11 @@ export async function POST(request: Request) {
     const userPrompt = buildPrompt(step.user_prompt, previous);
     const started = Date.now();
     try {
+      const model = step.llm_models?.model_identifier?.trim();
+      if (!model) throw new Error("This step has no active LLM model selected.");
+
       const text = await callGemini({
+        model,
         system: step.system_prompt,
         text: userPrompt || "Continue.",
         image: i === 0 ? image : undefined,
