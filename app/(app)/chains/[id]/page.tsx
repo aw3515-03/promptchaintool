@@ -38,12 +38,18 @@ export default async function ChainPage({ params }: { params: Promise<{ id: stri
   const { data: models } = await supabase
     .from("llm_models")
     .select("id, name, model_identifier")
+    .eq("is_active", true)
     .order("name")
     .returns<Model[]>();
 
   const modelSelect = (name: string, value: number | null) => (
     <select name={name} defaultValue={value ?? ""} className={input}>
-      <option value="">gemini-3.5-flash-lite</option>
+      <option value="">No model</option>
+      {models?.map((model) => (
+        <option key={model.id} value={model.id}>
+          {model.name} — {model.model_identifier}
+        </option>
+      ))}
     </select>
   );
 
