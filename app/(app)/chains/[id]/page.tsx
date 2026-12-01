@@ -43,7 +43,7 @@ export default async function ChainPage({ params }: { params: Promise<{ id: stri
     .returns<Model[]>();
 
   const modelSelect = (name: string, value: number | null) => (
-    <select name={name} defaultValue={value ?? ""} className={input}>
+    <select key={`${name}-${value ?? "none"}`} name={name} defaultValue={value ?? ""} className={input}>
       <option value="">No model</option>
       {models?.map((model) => (
         <option key={model.id} value={model.id}>
