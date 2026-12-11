@@ -119,13 +119,42 @@ export async function moveStep(formData: FormData) {
   const id = num(formData, "id");
   const direction = str(formData, "direction");
 
-  const ids = await orderedStepIds(supabase, chainId);
-  const i = ids.indexOf(id);
-  const j = direction === "up" ? i - 1 : i + 1;
-  if (i === -1 || j < 0 || j >= ids.length) return;
+  const { data: steps, error } = await supabase
+    .from("prompt_chain_steps")
+    .select("id, step_number")
+    .eq("chain_id", chainId)
+    .order("step_number");
+  if (error) throw new Error(error.message);
 
-  [ids[i], ids[j]] = [ids[j], ids[i]];
-  await setOrder(supabase, chainId, ids);
+  const orderedSteps = steps ?? [];
+  const i = orderedSteps.findIndex((step) => step.id === id);
+  const j = direction === "up" ? i - 1 : i + 1;
+  if (i === -1 || j < 0 || j >= orderedSteps.length) return;
+
+  const current = orderedSteps[i];
+  const adjacent = orderedSteps[j];
+  const temporaryStepNumber = -1_000_000;
+
+  // Move the current step aside first so unique step_number constraints
+  // never produce a collision while swapping adjacent steps.
+  const tempResult = await supabase
+    .from("prompt_chain_steps")
+    .update({ step_number: temporaryStepNumber })
+    .eq("id", current.id);
+  if (tempResult.error) throw new Error(tempResult.error.message);
+
+  const adjacentResult = await supabase
+    .from("prompt_chain_steps")
+    .update({ step_number: current.step_number })
+    .eq("id", adjacent.id);
+  if (adjacentResult.error) throw new Error(adjacentResult.error.message);
+
+  const currentResult = await supabase
+    .from("prompt_chain_steps")
+    .update({ step_number: adjacent.step_number })
+    .eq("id", current.id);
+  if (currentResult.error) throw new Error(currentResult.error.message);
+
   revalidatePath(`/chains/${chainId}`);
 }
 
