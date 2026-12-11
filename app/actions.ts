@@ -113,57 +113,30 @@ export async function deleteStep(formData: FormData) {
   revalidatePath(`/chains/${chainId}`);
 }
 
-export async function moveStep(formData: FormData) {
+async function moveStep(formData: FormData, direction: "up" | "down") {
   const { supabase } = await requireSuperadmin();
   const chainId = num(formData, "chain_id");
   const id = num(formData, "id");
-  const direction = str(formData, "direction");
+
   if (!Number.isInteger(chainId) || !Number.isInteger(id)) return;
-  if (direction !== "up" && direction !== "down") return;
 
-  const { data: steps, error } = await supabase
-    .from("prompt_chain_steps")
-    .select("id, step_number")
-    .eq("chain_id", chainId)
-    .order("step_number");
-  if (error) throw new Error(error.message);
-
-  const orderedSteps = steps ?? [];
-  const i = orderedSteps.findIndex((step) => Number(step.id) === id);
+  const ids = await orderedStepIds(supabase, chainId);
+  const i = ids.indexOf(id);
   const j = direction === "up" ? i - 1 : i + 1;
-  if (i === -1 || j < 0 || j >= orderedSteps.length) return;
 
-  const current = orderedSteps[i];
-  const adjacent = orderedSteps[j];
-  const highestStepNumber = orderedSteps.reduce(
-    (highest, step) => Math.max(highest, Number(step.step_number) || 0),
-    0,
-  );
-  const temporaryStepNumber = highestStepNumber + 1_000_000;
+  if (i === -1 || j < 0 || j >= ids.length) return;
 
-  // Move the current step aside before swapping the adjacent step numbers.
-  const tempResult = await supabase
-    .from("prompt_chain_steps")
-    .update({ step_number: temporaryStepNumber })
-    .eq("chain_id", chainId)
-    .eq("id", current.id);
-  if (tempResult.error) throw new Error(tempResult.error.message);
-
-  const adjacentResult = await supabase
-    .from("prompt_chain_steps")
-    .update({ step_number: current.step_number })
-    .eq("chain_id", chainId)
-    .eq("id", adjacent.id);
-  if (adjacentResult.error) throw new Error(adjacentResult.error.message);
-
-  const currentResult = await supabase
-    .from("prompt_chain_steps")
-    .update({ step_number: adjacent.step_number })
-    .eq("chain_id", chainId)
-    .eq("id", current.id);
-  if (currentResult.error) throw new Error(currentResult.error.message);
-
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  await setOrder(supabase, chainId, ids);
   revalidatePath(`/chains/${chainId}`);
+}
+
+export async function moveStepUp(formData: FormData) {
+  await moveStep(formData, "up");
+}
+
+export async function moveStepDown(formData: FormData) {
+  await moveStep(formData, "down");
 }
 
 export async function signOut() {

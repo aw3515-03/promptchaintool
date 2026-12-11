@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { updateChain, deleteChain, createStep, updateStep, deleteStep, moveStep } from "@/app/actions";
+import { updateChain, deleteChain, createStep, updateStep, deleteStep, moveStepUp, moveStepDown } from "@/app/actions";
 import { input, btn, btnPrimary, btnDanger, card } from "@/lib/ui";
 
 type Chain = { id: number; name: string; description: string | null };
@@ -92,13 +92,11 @@ export default async function ChainPage({ params }: { params: Promise<{ id: stri
             <div className="flex items-center justify-between">
               <h3 className="font-semibold text-yellow-500">Step {i + 1}</h3>
               <div className="flex gap-2">
-                <button formAction={moveStep} name="direction" value="up" disabled={i === 0} className={btn}>
+                <button formAction={moveStepUp} disabled={i === 0} className={btn}>
                   ↑ Up
                 </button>
                 <button
-                  formAction={moveStep}
-                  name="direction"
-                  value="down"
+                  formAction={moveStepDown}
                   disabled={i === (steps?.length ?? 0) - 1}
                   className={btn}
                 >
